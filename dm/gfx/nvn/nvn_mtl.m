@@ -28679,11 +28679,16 @@ static int dlss_stage_inputs(dlss_scaler *e, p_dlss *a, __strong id<MTLTexture> 
     id<MTL4FXTemporalScaler> sc = e->sc;
     MTLTextureUsage mask_usage = 0;
     if (e->mask) {
+#if defined(__IPHONE_27_0)
         if (@available(macOS 27.0, iOS 27.0, *)) mask_usage = sc.reactiveMaskTextureUsage;
+        else
+#endif
+        {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-        else mask_usage = sc.reactiveTextureUsage;
+        mask_usage = sc.reactiveTextureUsage;
 #pragma clang diagnostic pop
+        }
     }
     const MTLTextureUsage usage[] = {
         sc.colorTextureUsage | MTLTextureUsageShaderRead, sc.depthTextureUsage, sc.motionTextureUsage, 0, mask_usage,
@@ -28873,11 +28878,16 @@ static void dlss_eval(const p_dlss *c) {
     if (!e->mask) bias = nil;
     if (bias) {
         MTLTextureUsage u;
+#if defined(__IPHONE_27_0)
         if (@available(macOS 27.0, iOS 27.0, *)) u = sc.reactiveMaskTextureUsage;
+        else
+#endif
+        {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"   // the name before 27, and the only one those systems have
-        else u = sc.reactiveTextureUsage;
+        u = sc.reactiveTextureUsage;
 #pragma clang diagnostic pop
+        }
         if ((bias.usage & u) != u) bias = tex_upgrade(c->tex[DLSS_BIAS], bias, u, bias.pixelFormat);
     }
     id<MTLTexture> expo = c->tex[DLSS_EXPOSURE] ? tex_mtl_replay(c->tex[DLSS_EXPOSURE]) : nil;
@@ -28912,6 +28922,7 @@ static void dlss_eval(const p_dlss *c) {
     void (^encode_scaler)(id<MTL4CommandBuffer>) = ^(id<MTL4CommandBuffer> cb) {
         sc.colorTexture = col; sc.depthTexture = dep; sc.motionTexture = mot; sc.outputTexture = out; sc.exposureTexture = expo; sc.reactiveMaskTexture = bias;
         sc.inputContentWidth = iw; sc.inputContentHeight = ih;
+#if defined(__IPHONE_27_0)
         if (@available(macOS 27.0, iOS 27.0, *)) {   // the rectangles' corners: all at the origin on the game seen, so an older system loses nothing there
             sc.colorContentOffsetX = (NSUInteger)a.base[DLSS_COLOR][0]; sc.colorContentOffsetY = (NSUInteger)a.base[DLSS_COLOR][1];
             sc.depthContentOffsetX = (NSUInteger)a.base[DLSS_DEPTH][0]; sc.depthContentOffsetY = (NSUInteger)a.base[DLSS_DEPTH][1];
@@ -28919,6 +28930,7 @@ static void dlss_eval(const p_dlss *c) {
             if (bias) { sc.reactiveMaskContentOffsetX = (NSUInteger)a.base[DLSS_BIAS][0]; sc.reactiveMaskContentOffsetY = (NSUInteger)a.base[DLSS_BIAS][1]; }
             sc.outputOffsetX = (NSUInteger)a.base[DLSS_OUTPUT][0]; sc.outputOffsetY = (NSUInteger)a.base[DLSS_OUTPUT][1];
         }
+#endif
         sc.motionVectorScaleX = a.mv[0]; sc.motionVectorScaleY = a.mv[1];
         sc.jitterOffsetX = a.jitter[0]; sc.jitterOffsetY = a.jitter[1];
         sc.preExposure = a.pre_exposure;
