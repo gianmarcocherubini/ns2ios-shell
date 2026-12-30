@@ -11701,8 +11701,9 @@ static void tb2_gone_drop_bufs(const void *const *bufs, int nb) {   // caller ho
         }
     }
 }
+static _Thread_local int t_rmu_held;
 static int big_can_drain_now(void) {
-    return !g_enc && !g_tf_enc && (!g_cb || on_sub_thread());
+    return !t_rmu_held && !g_enc && !g_tf_enc && (!g_cb || on_sub_thread());
 }
 // Drop every unpinned buffer-backed texture (TARGET_BUFFER / LINEAR) and its cached views whose backing MTLBuffer is in `old_bufs`, so replaced chunk buffers can deallocate instead of staying pinned.
 // When `gpu_drained` is 1 (GPU is idle after gpu_read_wait / mtl_finish_gpu), also removes those dropped textures from g_deferred and g_res immediately so the caller's res_commit reclaims them before allocating a whole-pool buffer.
@@ -21494,7 +21495,7 @@ static __attribute__((noinline)) int encode_args_slow(__unsafe_unretained id<MTL
     uint64_t sbuf_epoch = g_sbuf_epoch;
     int has_sparse_buf = 0;
     uint64_t pgen = pool_gen_cur();
-    os_unfair_lock_lock(&g_rmu);   // The texture / sampler registration tables may be being grown or rewritten by the game thread
+    os_unfair_lock_lock(&g_rmu); t_rmu_held++;   // The texture / sampler registration tables may be being grown or rewritten by the game thread
     for (int i = 0; i < sh->rf.nb; i++) {
         const nvn_rbind *b = &sh->rf.b[i];
         int reg = b->reg, aid = b->aid;
@@ -21917,7 +21918,7 @@ static __attribute__((noinline)) int encode_args_slow(__unsafe_unretained id<MTL
         }
     }
     #undef USE
-    os_unfair_lock_unlock(&g_rmu);
+    t_rmu_held--; os_unfair_lock_unlock(&g_rmu);
     if (render_binding && (id)g_enc != en) return 0;
     args_check_addresses(&sh->rf, slots, arg_len, nvn_stage);
     __unsafe_unretained id<MTLBuffer> ab; arena_at at = arena_take_u(arg_len, &ab); size_t off = at.off;
